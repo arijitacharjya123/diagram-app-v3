@@ -4,8 +4,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-import google.generativeai as genai
-import graphviz
+
+
 import io
 import logging
 import tempfile
@@ -16,15 +16,13 @@ import time
 import re
 import base64
 import html
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
-import numpy as np
+from PIL import Image
+
+
 # You will need to install these dependencies: pip install cairosvg httpx python-pptx pillow
-import cairosvg
+
 import httpx
-from pptx import Presentation
-from pptx.util import Inches, Pt
-from pptx.enum.shapes import MSO_SHAPE
-from pptx.dml.color import RGBColor
+
 import asyncio
 import traceback
 
@@ -101,6 +99,7 @@ def remove_background_and_clean(image_path: str, target_size: tuple = (120, 120)
 
 def remove_white_background(img: Image.Image, threshold: int = 240) -> Image.Image:
     """Remove white and light gray backgrounds."""
+    import numpy as np
     data = np.array(img)
     
     # Create mask for pixels that are close to white
@@ -119,6 +118,7 @@ def remove_white_background(img: Image.Image, threshold: int = 240) -> Image.Ima
 
 def remove_borders(img: Image.Image, border_threshold: int = 10) -> Image.Image:
     """Remove any borders or frames around the logo."""
+    import numpy as np
     # Convert to array for processing
     data = np.array(img)
     
@@ -145,6 +145,7 @@ def remove_borders(img: Image.Image, border_threshold: int = 10) -> Image.Image:
 
 def enhance_logo_quality(img: Image.Image) -> Image.Image:
     """Enhance the logo for better visual quality."""
+    from PIL import ImageEnhance
     # Sharpen the image slightly
     enhancer = ImageEnhance.Sharpness(img)
     img = enhancer.enhance(1.2)
@@ -232,6 +233,7 @@ async def create_custom_icon_with_ai(concept: str, style: str = "minimal") -> by
 
 def create_geometric_fallback_icon(label: str, node_id: str) -> str:
     """Creates a simple geometric icon as a last resort."""
+    from PIL import ImageDraw
     path = os.path.join(PROCESSED_CACHE_DIR, f"fallback_{node_id}.png")
     img = Image.new('RGBA', (120, 120), (255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
@@ -312,6 +314,7 @@ def guess_company_domain(company_name: str) -> str:
 
 async def fetch_logo_from_brandfetch(domain: str) -> bytes | None:
     """Fetch logo via Brandfetch API (high quality)."""
+    import cairosvg
     if not BRANDFETCH_API_KEY:
         return None
     try:
@@ -394,6 +397,8 @@ async def fetch_best_company_logo(company_name: str) -> bytes | None:
 
 async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
     """Get Font Awesome icon and process it for seamless integration."""
+    import google.generativeai as genai
+    import cairosvg
     try:
         logger.info(f"Fallback: Getting enhanced Font Awesome icon for '{concept}'")
         genai.configure(api_key=GEMINI_API_KEY)
@@ -440,6 +445,11 @@ async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
 
 def create_editable_ppt_from_graph_data(nodes, edges, clusters, image_path_map, dot_code: str) -> bytes:
     """Creates an editable PowerPoint presentation with seamlessly integrated logos."""
+    import graphviz
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.dml.color import RGBColor
     logger.info("Generating editable PPTX with seamless logo integration...")
     try:
         source = graphviz.Source(dot_code, engine='dot')
@@ -573,6 +583,7 @@ async def generate_ultimate_diagram(
     format: str = Query("png", enum=["png", "pptx"], description="Output format for the diagram.")
 ):
     logger.info(f"Received request for seamless professional diagram in {format.upper()} format.")
+    import google.generativeai as genai
     try:
         genai.configure(api_key=GEMINI_API_KEY)
         # Using a valid, current model name
@@ -834,6 +845,7 @@ def build_seamless_dot_code(nodes, edges, clusters, image_path_map, structure_on
 
 def render_graphviz_diagram(dot_code):
     """Render diagram with high quality settings."""
+    import graphviz
     try:
         source = graphviz.Source(dot_code, engine='dot')
         return source.pipe(format='png')
