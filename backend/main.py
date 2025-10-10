@@ -19,7 +19,7 @@ import html
 from PIL import Image
 
 
-# You will need to install these dependencies: pip install cairosvg httpx python-pptx pillow
+# You will need to install these dependencies: pip install cairosvg httpx pillow
 
 import httpx
 
@@ -183,11 +183,11 @@ def resize_with_padding(img: Image.Image, target_size: tuple) -> Image.Image:
 
 async def create_custom_icon_with_ai(concept: str, style: str = "minimal") -> bytes | None:
     """Generate a clean, minimal icon using AI with specific styling instructions."""
+    import google.generativeai as genai
     try:
         logger.info(f"Generating custom minimal icon for: '{concept}'")
-        # NOTE: The following URL is an example and might need adjustment based on the actual Imagen API endpoint.
-        # This example uses a hypothetical Imagen 3 endpoint structure.
-        api_url = f"https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={GEMINI_API_KEY}"
+        
+        genai.configure(api_key=GEMINI_API_KEY)
         
         # --- UPDATED: Enhanced prompt for seamless integration AND contextual relevance ---
         if style == "minimal":
@@ -206,27 +206,18 @@ async def create_custom_icon_with_ai(concept: str, style: str = "minimal") -> by
             prompt = f"A modern, professional icon for '{concept}'. Clean lines, contemporary design, tech industry standard. Flat design with subtle depth. No borders, transparent background, optimized for diagrams."
         else:
             prompt = f"A professional, clean logo icon for '{concept}'. Minimal design, no background, no borders, optimized for integration in technical diagrams."
+
+        model = genai.GenerativeModel('models/gemini-2.0-flash')
+        response = await model.generate_content_async(prompt)
+
+        if response.parts:
+            # The library returns a list of parts. We'll take the first one that is an image.
+            for part in response.parts:
+                if part.inline_data:
+                    return part.inline_data.data
         
-        payload = {
-            "instances": [{"prompt": prompt}],
-            "parameters": {
-                "sampleCount": 1,
-                "aspectRatio": "1:1",
-                "safetyFilterLevel": "block_few",
-                "personGeneration": "dont_allow"
-            }
-        }
-        
-        response = await HTTP_CLIENT.post(api_url, json=payload)
-        response.raise_for_status()
-        result = response.json()
-        
-        if result.get("predictions"):
-            b64_data = result["predictions"][0]["bytesBase64Encoded"]
-            return base64.b64decode(b64_data)
-        else:
-            raise ValueError("Imagen API response did not contain predictions.")
-            
+        raise ValueError("Imagen API response did not contain images.")
+
     except Exception as e:
         logger.error(f"Custom icon generation failed for '{concept}': {e}")
         return None
@@ -443,153 +434,19 @@ async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
         logger.error(f"Error in enhanced Font Awesome fallback for '{concept}': {e}")
         return None
 
-def create_editable_ppt_from_graph_data(nodes, edges, clusters, image_path_map, dot_code: str) -> bytes:
-    """Creates an editable PowerPoint presentation with seamlessly integrated logos."""
-    import graphviz
-    from pptx import Presentation
-    from pptx.util import Inches, Pt
-    from pptx.enum.shapes import MSO_SHAPE
-    from pptx.dml.color import RGBColor
-    logger.info("Generating editable PPTX with seamless logo integration...")
-    try:
-        source = graphviz.Source(dot_code, engine='dot')
-        plain_layout = source.pipe(format='plain').decode('utf-8')
-    except Exception as e:
-        logger.error(f"Failed to get layout from Graphviz for PPTX: {e}")
-        png_bytes = render_graphviz_diagram(dot_code)
-        prs = Presentation()
-        prs.slide_width = Inches(13.333)
-        prs.slide_height = Inches(7.5)
-        slide = prs.slides.add_slide(prs.slide_layouts[6])
-        slide.shapes.add_picture(io.BytesIO(png_bytes), Inches(0.5), Inches(0.5), height=Inches(6.5))
-        ppt_stream = io.BytesIO()
-        prs.save(ppt_stream)
-        ppt_stream.seek(0)
-        return ppt_stream.getvalue()
-
-    prs = Presentation()
-    prs.slide_width = Inches(13.333)
-    prs.slide_height = Inches(7.5)
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    
-    # Set a clean background
-    slide.background.fill.solid()
-    slide.background.fill.fore_color.rgb = RGBColor(248, 250, 252)  # Very light gray
-    
-    lines = plain_layout.split('\n')
-    graph_info = lines[0].split()
-    dpi = 72.0
-    graph_width_pt = float(graph_info[2])
-    graph_height_pt = float(graph_info[3])
-    
-    slide_width_pt = prs.slide_width.pt
-    slide_height_pt = prs.slide_height.pt
-    
-    scale_x = slide_width_pt / graph_width_pt
-    scale_y = slide_height_pt / graph_height_pt
-    scale = min(scale_x, scale_y) * 0.9
-
-    offset_x = (slide_width_pt - (graph_width_pt * scale)) / 2
-    offset_y = (slide_height_pt - (graph_height_pt * scale)) / 2
-
-    def transform(x_pt, y_pt, w_pt=0, h_pt=0):
-        new_x = (x_pt * scale) + offset_x - (w_pt * scale / 2)
-        new_y = slide_height_pt - ((y_pt * scale) + offset_y) - (h_pt * scale / 2)
-        return Inches(new_x / dpi), Inches(new_y / dpi)
-
-    node_data_map = {node['id']: node for node in nodes}
-
-    # Add edges first (so they appear behind nodes)
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 6 and parts[0] == 'edge':
-            # Draw connection lines manually for better control
-            pass  # Could implement custom edge drawing here
-
-    # Add nodes with seamless logo integration
-    for line in lines:
-        parts = line.split()
-        if not parts or parts[0] != 'node':
-            continue
-        
-        node_id = parts[1].strip('"')
-        x_pt, y_pt = float(parts[2]), float(parts[3])
-        w_pt, h_pt = float(parts[4]), float(parts[5])
-        
-        tx, ty = transform(x_pt, y_pt, w_pt, h_pt)
-        tw, th = Inches(w_pt * scale / dpi), Inches(h_pt * scale / dpi)
-        
-        node_label = node_data_map.get(node_id, {}).get('label', '')
-
-        if node_id in image_path_map:
-            # Create a rounded rectangle background for the node
-            shape = slide.shapes.add_shape(
-                MSO_SHAPE.ROUNDED_RECTANGLE, tx, ty, tw, th
-            )
-            shape.fill.solid()
-            shape.fill.fore_color.rgb = RGBColor(255, 255, 255)  # White background
-            shape.line.color.rgb = RGBColor(226, 232, 240)  # Light border
-            shape.line.width = Pt(1)
-            
-            # Add the processed logo (now seamless)
-            logo_size = min(tw * 0.6, th * 0.4)
-            logo_x = tx + (tw - logo_size) / 2
-            logo_y = ty + Inches(0.1)
-            
-            slide.shapes.add_picture(
-                image_path_map[node_id], 
-                logo_x, logo_y, 
-                width=logo_size
-            )
-            
-            # Add label below the logo
-            text_box = slide.shapes.add_textbox(
-                tx, ty + th * 0.7, tw, th * 0.25
-            )
-            tf = text_box.text_frame
-            tf.word_wrap = True
-            p = tf.paragraphs[0]
-            p.text = node_label
-            p.font.size = Pt(10)
-            p.font.bold = True
-            p.font.color.rgb = RGBColor(45, 55, 72)
-        else:
-            # Text-only node with modern styling
-            shape = slide.shapes.add_shape(
-                MSO_SHAPE.ROUNDED_RECTANGLE, tx, ty, tw, th
-            )
-            shape.fill.solid()
-            shape.fill.fore_color.rgb = RGBColor(237, 242, 247)  # Light blue-gray
-            shape.line.color.rgb = RGBColor(160, 174, 192)
-            shape.line.width = Pt(1.5)
-            
-            text_frame = shape.text_frame
-            text_frame.word_wrap = True
-            p = text_frame.paragraphs[0]
-            p.text = node_label
-            p.font.size = Pt(11)
-            p.font.bold = True
-            p.font.color.rgb = RGBColor(45, 55, 72)
-
-    ppt_stream = io.BytesIO()
-    prs.save(ppt_stream)
-    ppt_stream.seek(0)
-    return ppt_stream.getvalue()
-
 # --- API Endpoint ---
 @app.post("/generate-ultimate-diagram", summary="Generate a seamless professional diagram")
 async def generate_ultimate_diagram(
-    request: DiagramRequest,
-    format: str = Query("png", enum=["png", "pptx"], description="Output format for the diagram.")
+    request: DiagramRequest
 ):
-    logger.info(f"Received request for seamless professional diagram in {format.upper()} format.")
+    logger.info(f"Received request for seamless professional diagram in PNG format.")
     import google.generativeai as genai
     try:
         genai.configure(api_key=GEMINI_API_KEY)
         # Using a valid, current model name
         text_model = genai.GenerativeModel('gemini-2.0-flash')
 
-        prompt_text = f"""
+        prompt_text = f'''
         Act as a Principal Solutions Architect creating a client-presentable diagram. Transform the description into a structured graph with EVERY node having a visual icon/logo.
         
         **CRITICAL INSTRUCTIONS:**
@@ -614,7 +471,7 @@ async def generate_ultimate_diagram(
            - Create descriptive concepts that will generate recognizable icons
         
         **User's Description:** {request.description}
-        """
+        '''
         
         response = await text_model.generate_content_async(prompt_text)
         
@@ -736,22 +593,11 @@ async def generate_ultimate_diagram(
 
         save_local_copy(f"{filename_base}.png", image_bytes)
 
-        if format == "pptx":
-            logger.info("Generating seamless editable PowerPoint presentation...")
-            ppt_bytes = create_editable_ppt_from_graph_data(nodes, edges, clusters, image_path_map, dot_code)
-            save_local_copy(f"{filename_base}.pptx", ppt_bytes)
-            
-            return StreamingResponse(
-                io.BytesIO(ppt_bytes),
-                media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                headers={"Content-Disposition": f"attachment; filename={filename_base}.pptx"}
-            )
-        else:
-            return StreamingResponse(
-                io.BytesIO(image_bytes), 
-                media_type="image/png", 
-                headers={"Content-Disposition": f"attachment; filename={filename_base}.png"}
-            )
+        return StreamingResponse(
+            io.BytesIO(image_bytes), 
+            media_type="image/png", 
+            headers={"Content-Disposition": f"attachment; filename={filename_base}.png"}
+        )
 
     except Exception as e:
         tb_str = traceback.format_exc()

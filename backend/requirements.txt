@@ -12,7 +12,6 @@ graphviz
 Pillow
 numpy
 cairosvg
-python-pptx
 
 # Networking
 httpx
