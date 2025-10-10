@@ -41,14 +41,13 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://diagramcreationtool.netlify.app",
-        "https://text2diagram.netlify.app/",
+        "https://text2diagram.netlify.app", # I removed the trailing slash for consistency
         "http://localhost:3000"
     ],
     allow_credentials=True,
-    allow_methods=["POST"],
+    allow_methods=["*"],  # <--- THIS IS THE FIX (Allows POST, OPTIONS, etc.)
     allow_headers=["*"],
 )
-
 
 
 # --- Configuration & Setup ---
