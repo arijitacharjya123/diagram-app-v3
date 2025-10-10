@@ -60,7 +60,7 @@ function App() {
     setFileName('');
 
     try {
-            const response = await fetch('https://arijitacharjya.pythonanywhere.com/generate-ultimate-diagram', {
+            const response = await fetch('https://arijitacharjya2.pythonanywhere.com/generate-ultimate-diagram', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
