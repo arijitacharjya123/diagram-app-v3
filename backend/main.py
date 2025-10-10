@@ -41,6 +41,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://diagramcreationtool.netlify.app",
+        "https://text2diagram.netlify.app/",
+        "http://localhost:3000"
     ],
     allow_credentials=True,
     allow_methods=["POST"],
