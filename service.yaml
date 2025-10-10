@@ -1,0 +1,11 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: diagram-app
+spec:
+  template:
+    spec:
+      containers:
+        - image: gcr.io/your-gcp-project-id/diagram-app
+          ports:
+            - containerPort: 8080

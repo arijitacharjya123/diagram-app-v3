@@ -1,0 +1,18 @@
+# Server & Framework
+fastapi
+uvicorn
+gunicorn
+a2wsgi
+
+# Google AI
+google-generativeai
+
+# Diagram & Image Processing
+graphviz
+Pillow
+numpy
+cairosvg
+python-pptx
+
+# Networking
+httpx

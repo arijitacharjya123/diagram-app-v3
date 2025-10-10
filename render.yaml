@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: diagram-app-backend
+    env: docker
+    rootDir: backend
+    plan: free
+    envVars:
+      - key: GEMINI_API_KEY
+        value: AIzaSyBDI0MSfW86wyaKXSCLF-JyNaL8f4bw-Lw
