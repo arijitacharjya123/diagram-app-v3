@@ -1,10 +1,13 @@
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query
-# --- NEW: Import CORSMiddleware ---
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+# --- Imports for Rate Limiting ---
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 import io
 import logging
@@ -17,14 +20,12 @@ import re
 import base64
 import html
 from PIL import Image
-
-
-# You will need to install these dependencies: pip install cairosvg httpx pillow
-
 import httpx
-
 import asyncio
 import traceback
+
+# --- Initialize the rate limiter ---
+limiter = Limiter(key_func=get_remote_address)
 
 # --- Application Setup ---
 app = FastAPI(
@@ -33,19 +34,21 @@ app = FastAPI(
     version="11.0.0 (Advanced Visuals)",
 )
 
-# --- NEW: Add CORS Middleware ---
-# This allows web applications from any origin to access your API.
-# For production, you might want to restrict this to specific domains.
+# Add the limiter to the app's state and set up the exception handler
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+
+# --- Add CORS Middleware ---
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://diagramcreationtool.netlify.app",
-        "https://text2diagram.netlify.app", # I removed the trailing slash for consistency
+        "https://text2diagram.netlify.app",
         "http://localhost:3000"
     ],
     allow_credentials=True,
-    allow_methods=["*"],  # <--- THIS IS THE FIX (Allows POST, OPTIONS, etc.)
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -437,8 +440,10 @@ async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
 
 # --- API Endpoint ---
 @app.post("/generate-ultimate-diagram", summary="Generate a seamless professional diagram")
+@limiter.limit("5/day")
 async def generate_ultimate_diagram(
-    request: DiagramRequest
+    diagram_request: DiagramRequest,
+    request: Request
 ):
     logger.info(f"Received request for seamless professional diagram in PNG format.")
     import google.generativeai as genai
@@ -471,7 +476,7 @@ async def generate_ultimate_diagram(
            - Prioritize well-known company logos when possible
            - Create descriptive concepts that will generate recognizable icons
         
-        **User's Description:** {request.description}
+        **User's Description:** {diagram_request.description}
         '''
         
         response = await text_model.generate_content_async(prompt_text)
@@ -589,7 +594,7 @@ async def generate_ultimate_diagram(
         image_bytes = render_graphviz_diagram(dot_code)
         
         # Generate filename and save locally
-        slug = re.sub(r'[^a-z0-9]+', '_', request.description.lower()).strip('_')[:50]
+        slug = re.sub(r'[^a-z0-9]+', '_', diagram_request.description.lower()).strip('_')[:50]
         filename_base = f"{slug or 'diagram'}_{int(time.time())}"
 
         save_local_copy(f"{filename_base}.png", image_bytes)
