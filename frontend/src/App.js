@@ -60,13 +60,12 @@ function App() {
     setFileName('');
 
     try {
-            const response = await fetch('https://arijitacharjya2.pythonanywhere.com/generate-ultimate-diagram', {
+      const response = await fetch('https://arijitacharjya2.pythonanywhere.com/generate-ultimate-diagram', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          api_key: "AIzaSyBDI0MSfW86wyaKXSCLF-JyNaL8f4bw-Lw",
           description: description,
         }),
       });
@@ -91,6 +90,7 @@ function App() {
       const blob = await response.blob();
       setDiagram(URL.createObjectURL(blob));
     } catch (err) {
+      console.error(err);
       setError(err.message);
     } finally {
       setLoading(false);
