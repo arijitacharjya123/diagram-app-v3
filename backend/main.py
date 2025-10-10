@@ -50,6 +50,7 @@ app.add_middleware(
 )
 
 
+
 # --- Configuration & Setup ---
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -435,6 +436,94 @@ async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
         logger.error(f"Error in enhanced Font Awesome fallback for '{concept}': {e}")
         return None
 
+# --- NEW: Helper function to find the best icon for a single node ---
+async def find_best_icon_for_node(node: dict, company_map: dict, concept_map: dict) -> str | None:
+    """
+    This function contains all the logic to find the best icon for a single node.
+    It encapsulates the cache checks, API calls, and fallbacks.
+    """
+    node_id = node['id']
+    node_label = node['label']
+    processed_path = None
+    
+    logger.info(f"Processing visual for node: {node_id} - {node_label}")
+    
+    # --- UPDATED: Use the new intelligent logo pipeline ---
+    if node_id in company_map:
+        company_name = company_map[node_id]
+        processed_path = get_image_from_cache(company_name, processed=True)
+        
+        if not processed_path:
+            raw_path = get_image_from_cache(company_name, processed=False)
+            if not raw_path:
+                try:
+                    logo_bytes = await fetch_best_company_logo(company_name)
+                    if logo_bytes:
+                        raw_path = save_image_to_cache(company_name, logo_bytes)
+                except Exception as e:
+                    logger.error(f"Failed to fetch logo for {company_name}: {e}")
+            
+            if raw_path:
+                processed_path = remove_background_and_clean(raw_path)
+
+    # Try AI-generated custom icon if no company logo
+    if not processed_path and node_id in concept_map:
+        concept_prompt = concept_map[node_id]
+        processed_path = get_image_from_cache(f"custom_{concept_prompt}", processed=True)
+        
+        if not processed_path:
+            try:
+                logger.info(f"Generating custom icon for: '{concept_prompt}'")
+                
+                styles_to_try = ["minimal", "modern", "professional"]
+                
+                for style in styles_to_try:
+                    custom_icon_data = await create_custom_icon_with_ai(concept_prompt, style)
+                    if custom_icon_data:
+                        raw_path = save_image_to_cache(f"custom_{concept_prompt}_{style}", custom_icon_data)
+                        processed_path = remove_background_and_clean(raw_path)
+                        logger.info(f"Successfully generated {style} icon for '{concept_prompt}'")
+                        break
+                    else:
+                        logger.warning(f"Failed to generate {style} icon for '{concept_prompt}', trying next style...")
+                        await asyncio.sleep(1)  # Brief pause between attempts
+                        
+            except Exception as e:
+                logger.warning(f"Custom icon generation failed for '{concept_prompt}': {e}")
+    
+    # FALLBACK 1: Enhanced Font Awesome (if still no icon)
+    if not processed_path:
+        logger.info(f"Using Font Awesome fallback for: {node_label}")
+        icon_data = await get_enhanced_fontawesome_icon(node_label)
+        if icon_data:
+            processed_path = save_image_to_cache(f"fa_processed_{node_label}", icon_data, processed=True)
+
+    # FALLBACK 2: Generate based on node label if still no icon
+    if not processed_path:
+        logger.info(f"Using label-based icon generation for: {node_label}")
+        try:
+            label_based_concept = f"professional icon representing {node_label} in business technology"
+            custom_icon_data = await create_custom_icon_with_ai(label_based_concept, "minimal")
+            if custom_icon_data:
+                raw_path = save_image_to_cache(f"label_{node_label}", custom_icon_data)
+                processed_path = remove_background_and_clean(raw_path)
+        except Exception as e:
+            logger.warning(f"Label-based icon generation failed for '{node_label}': {e}")
+    
+    # FALLBACK 3: Create a simple geometric icon if all else fails
+    if not processed_path:
+        logger.warning(f"Creating geometric fallback icon for: {node_label}")
+        processed_path = create_geometric_fallback_icon(node_label, node_id)
+    
+    # Ensure every node gets an icon
+    if processed_path:
+        logger.info(f"✅ Successfully assigned icon to: {node_label}")
+    else:
+        logger.error(f"❌ FAILED to create any icon for: {node_label}")
+
+    return processed_path
+
+
 # --- API Endpoint ---
 @app.post("/generate-ultimate-diagram", summary="Generate a seamless professional diagram")
 async def generate_ultimate_diagram(
@@ -492,90 +581,21 @@ async def generate_ultimate_diagram(
             logger.error(f"Failed to parse JSON from text LLM: {{e}}\nReceived: {{raw_text}}")
             raise HTTPException(status_code=500, detail="Error parsing structure from AI.")
 
-        image_path_map = {}
+        # --- MODIFIED: Process all node icons in parallel for speed ---
+        # 1. Create a list of all the icon-finding tasks
+        tasks = [find_best_icon_for_node(node, company_map, concept_map) for node in nodes]
+
+        # 2. Run all tasks concurrently and wait for them to complete
+        logger.info(f"Fetching {len(tasks)} node icons in parallel...")
+        list_of_processed_paths = await asyncio.gather(*tasks)
         
-        # Process images for seamless integration - ENSURE EVERY NODE GETS AN ICON
-        for node in nodes:
-            node_id = node['id']
-            node_label = node['label']
-            processed_path = None
-            
-            logger.info(f"Processing visual for node: {node_id} - {node_label}")
-            
-            # --- UPDATED: Use the new intelligent logo pipeline ---
-            if node_id in company_map:
-                company_name = company_map[node_id]
-                processed_path = get_image_from_cache(company_name, processed=True)
-                
-                if not processed_path:
-                    raw_path = get_image_from_cache(company_name, processed=False)
-                    if not raw_path:
-                        try:
-                            logo_bytes = await fetch_best_company_logo(company_name)
-                            if logo_bytes:
-                                raw_path = save_image_to_cache(company_name, logo_bytes)
-                        except Exception as e:
-                            logger.error(f"Failed to fetch logo for {company_name}: {e}")
-                    
-                    if raw_path:
-                        processed_path = remove_background_and_clean(raw_path)
-
-            # Try AI-generated custom icon if no company logo
-            if not processed_path and node_id in concept_map:
-                concept_prompt = concept_map[node_id]
-                processed_path = get_image_from_cache(f"custom_{concept_prompt}", processed=True)
-                
-                if not processed_path:
-                    try:
-                        logger.info(f"Generating custom icon for: '{concept_prompt}'")
-                        
-                        styles_to_try = ["minimal", "modern", "professional"]
-                        
-                        for style in styles_to_try:
-                            custom_icon_data = await create_custom_icon_with_ai(concept_prompt, style)
-                            if custom_icon_data:
-                                raw_path = save_image_to_cache(f"custom_{concept_prompt}_{style}", custom_icon_data)
-                                processed_path = remove_background_and_clean(raw_path)
-                                logger.info(f"Successfully generated {style} icon for '{concept_prompt}'")
-                                break
-                            else:
-                                logger.warning(f"Failed to generate {style} icon for '{concept_prompt}', trying next style...")
-                                await asyncio.sleep(1)  # Brief pause between attempts
-                                
-                    except Exception as e:
-                        logger.warning(f"Custom icon generation failed for '{concept_prompt}': {e}")
-            
-            # FALLBACK 1: Enhanced Font Awesome (if still no icon)
-            if not processed_path:
-                logger.info(f"Using Font Awesome fallback for: {node_label}")
-                icon_data = await get_enhanced_fontawesome_icon(node_label)
-                if icon_data:
-                    processed_path = save_image_to_cache(f"fa_processed_{node_label}", icon_data, processed=True)
-
-            # FALLBACK 2: Generate based on node label if still no icon
-            if not processed_path:
-                logger.info(f"Using label-based icon generation for: {node_label}")
-                try:
-                    label_based_concept = f"professional icon representing {node_label} in business technology"
-                    custom_icon_data = await create_custom_icon_with_ai(label_based_concept, "minimal")
-                    if custom_icon_data:
-                        raw_path = save_image_to_cache(f"label_{node_label}", custom_icon_data)
-                        processed_path = remove_background_and_clean(raw_path)
-                except Exception as e:
-                    logger.warning(f"Label-based icon generation failed for '{node_label}': {e}")
-            
-            # FALLBACK 3: Create a simple geometric icon if all else fails
-            if not processed_path:
-                logger.warning(f"Creating geometric fallback icon for: {node_label}")
-                processed_path = create_geometric_fallback_icon(node_label, node_id)
-            
-            # Ensure every node gets an icon
-            if processed_path:
-                image_path_map[node_id] = processed_path
-                logger.info(f"✅ Successfully assigned icon to: {node_label}")
-            else:
-                logger.error(f"❌ FAILED to create any icon for: {node_label}")
-
+        # 3. Create the final map from the results, linking node IDs to their paths
+        image_path_map = {
+            node['id']: path 
+            for node, path in zip(nodes, list_of_processed_paths) 
+            if path is not None
+        }
+        
         logger.info(f"📊 FINAL SUMMARY: Successfully created icons for {len(image_path_map)}/{len(nodes)} nodes")
         if len(image_path_map) != len(nodes):
             missing_nodes = [node['label'] for node in nodes if node['id'] not in image_path_map]
