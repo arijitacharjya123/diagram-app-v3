@@ -440,7 +440,7 @@ async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
 
 # --- API Endpoint ---
 @app.post("/generate-ultimate-diagram", summary="Generate a seamless professional diagram")
-@limiter.limit("5/day")
+@limiter.limit("20/day")
 async def generate_ultimate_diagram(
     diagram_request: DiagramRequest,
     request: Request

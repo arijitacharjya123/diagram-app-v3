@@ -74,7 +74,7 @@ function App() {
         // --- CHANGE: Handle Rate Limit Error ---
         // Check for the specific rate limit error code (429)
         if (response.status === 429) {
-          throw new Error('You have reached the daily limit of 5 diagrams. Please try again in 24 hours.');
+          throw new Error('Thank you for trying the beta! To ensure stability, we have a shared daily limit of 25 diagrams for all users. This limit resets every 24 hours. Please try again tomorrow.');
         }
         // Handle all other errors as before
         const errorData = await response.json();
