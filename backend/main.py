@@ -392,8 +392,13 @@ async def fetch_best_company_logo(company_name: str) -> bytes | None:
 
 async def get_enhanced_fontawesome_icon(concept: str) -> bytes | None:
     """Get Font Awesome icon and process it for seamless integration."""
+    try:
+        import cairosvg
+    except (ImportError, OSError):
+        logger.warning(f"Skipping Font Awesome fallback for '{concept}' - Cairo library not available")
+        return None
+    
     import google.generativeai as genai
-    import cairosvg
     try:
         logger.info(f"Fallback: Getting enhanced Font Awesome icon for '{concept}'")
         genai.configure(api_key=GEMINI_API_KEY)

@@ -15,3 +15,7 @@ cairosvg
 
 # Networking
 httpx
+
+# Authentication & Rate Limiting
+firebase-admin
+slowapi
